@@ -1,0 +1,228 @@
+/* --- 1. GLOBAL SETTINGS & FONTS --- */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: #fafafa; /* Màu nền xám nhẹ dịu mắt */
+    color: #262626;
+    overflow-x: hidden;
+}
+
+a {
+    text-decoration: none !important;
+    transition: all 0.2s ease;
+}
+
+/* Scrollbar đẹp hơn */
+::-webkit-scrollbar {
+    width: 8px;
+}
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* --- 2. NAVBAR STYLING --- */
+.navbar {
+    background-color: rgba(255, 255, 255, 0.95) !important;
+    backdrop-filter: blur(10px); /* Hiệu ứng mờ đục hiện đại */
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05); /* Bóng mờ nhẹ dưới navbar */
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    padding: 0.7rem 0;
+}
+
+.nav-link {
+    color: #000 !important;
+    font-size: 1.3rem;
+    padding: 0.5rem 1rem !important;
+    border-radius: 8px;
+    transition: background 0.2s;
+}
+
+.nav-link:hover {
+    background-color: #f0f2f5;
+    color: #0d6efd !important; /* Màu xanh khi hover */
+}
+
+.nav-link i.bi-house-door-fill, 
+.nav-link i.bi-chat-right-dots-fill {
+    position: relative;
+    top: 2px;
+}
+
+/* Ô tìm kiếm trên Navbar */
+.navbar input[type="search"] {
+    background-color: #efefef;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 15px;
+    font-size: 14px;
+    width: 250px;
+    transition: width 0.3s ease;
+}
+.navbar input[type="search"]:focus {
+    background-color: #fff;
+    box-shadow: 0 0 0 1px #dbdbdb;
+    width: 300px; /* Nở rộng khi click vào */
+}
+
+/* Badge thông báo */
+.badge {
+    border: 2px solid #fff; /* Viền trắng giúp tách biệt icon */
+}
+
+/* --- 3. SIDEBAR STYLING --- */
+/* Làm cho Sidebar cố định khi cuộn trang */
+.col-4.mt-4.p-3 {
+    position: sticky;
+    top: 80px; /* Cách top navbar một chút */
+    height: calc(100vh - 90px);
+    overflow-y: auto;
+    /* Ẩn scrollbar của sidebar cho đẹp */
+    scrollbar-width: none; 
+}
+.col-4.mt-4.p-3::-webkit-scrollbar {
+    display: none;
+}
+
+/* Card Profile & Suggestion */
+.card {
+    border: none !important; /* Bỏ viền đen mặc định của bootstrap */
+    border-radius: 12px !important;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04); /* Bóng nhẹ tạo chiều sâu */
+    background: #fff;
+    transition: transform 0.2s;
+}
+
+/* Suggestion List */
+.followbtn {
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.followbtn:hover {
+    color: #00376b !important; /* Xanh đậm hơn khi hover */
+}
+
+/* --- 4. WALL POST STYLING (QUAN TRỌNG) --- */
+.col-7.mt-4 .card {
+    margin-bottom: 30px;
+}
+
+.card-header {
+    background-color: #fff !important;
+    padding: 15px;
+    border-bottom: 1px solid #f0f0f0 !important;
+    border-top-left-radius: 12px !important;
+    border-top-right-radius: 12px !important;
+}
+
+/* Ảnh Profile trong bài viết */
+.card-header img {
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #dbdbdb;
+    transition: transform 0.2s;
+}
+.card-header img:hover {
+    transform: scale(1.05);
+}
+
+/* Ảnh bài viết */
+.card-img-top {
+    border-radius: 0 !important; /* Ảnh bài viết nên full cạnh */
+    max-height: 600px; /* Giới hạn chiều cao nếu ảnh quá dài */
+    object-fit: contain; /* Giữ tỷ lệ ảnh đẹp */
+    background-color: #f8f8f8;
+}
+
+/* Nút Like, Comment */
+.bi-heart, .bi-chat-left, .bi-heart-fill {
+    font-size: 1.4rem !important;
+    transition: transform 0.1s;
+}
+
+.bi-heart:active, .bi-heart-fill:active {
+    transform: scale(1.2); /* Hiệu ứng nảy khi click */
+}
+
+.like_btn:hover { color: #8e8e8e; }
+.unlike_btn { color: #ed4956; animation: heartBeat 0.3s ease-in-out; }
+
+/* Khu vực Comment */
+.comment-list {
+    max-height: 250px;
+    overflow-y: auto;
+    background-color: #fbfbfb;
+    border-radius: 8px;
+    padding: 5px;
+    margin-bottom: 10px;
+}
+
+.comment-input {
+    background: transparent;
+    font-size: 14px;
+}
+.comment-input:focus {
+    box-shadow: none;
+    border-bottom: 1px solid #dbdbdb !important;
+}
+
+.add-comment-btn {
+    font-weight: 600;
+    color: #0095f6;
+    background: none;
+    border: none;
+}
+.add-comment-btn:hover {
+    color: #00376b;
+    background: none;
+}
+
+/* --- 5. MODAL STYLING --- */
+.modal-content {
+    border-radius: 16px;
+    border: none;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+.modal-header {
+    border-bottom: 1px solid #efefef;
+}
+.modal-title {
+    font-weight: 700;
+    font-size: 16px;
+    width: 100%;
+    text-align: center;
+}
+
+/* --- 6. ANIMATIONS --- */
+@keyframes heartBeat {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+/* Responsive cho Mobile */
+@media (max-width: 992px) {
+    .container.col-9 {
+        width: 100% !important; /* Full màn hình trên mobile */
+        padding: 0;
+    }
+    .col-4 {
+        display: none; /* Ẩn sidebar trên mobile */
+    }
+    .col-7 {
+        width: 100% !important;
+        margin-top: 10px !important;
+    }
+    .navbar input[type="search"] {
+        width: 150px; /* Thu nhỏ ô tìm kiếm */
+    }
+}

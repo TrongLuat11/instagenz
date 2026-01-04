@@ -138,6 +138,7 @@ function checkUser($login_data){
     $user = mysqli_fetch_assoc($run);
 
     $data['user'] = $user;
+    //'user'   => [ 'id'=>1, 'username'=>'admin', ... ], // Thông tin user tìm được
     $data['status'] = false;
 
     if($user){
@@ -203,7 +204,7 @@ function updateUserProfile($data, $imagedata){
 
     if($imagedata['name']){
         $image_name = time() . '_' . $imagedata['name'];
-        move_uploaded_file($imagedata['tmp_name'], 'assets/images/profile/'.$image_name);
+        move_uploaded_file($imagedata['tmp_name'], '../images/profile/'.$image_name);
         $profile_pic = $image_name;
     }else{
         $profile_pic = $_SESSION['userdata']['profile_pic'];
@@ -261,6 +262,9 @@ function getPosts(){
 // 2. Lấy bài viết của một user cụ thể
 function getPostById($user_id){
     global $db;
+    if(empty($user_id)){
+        return array(); // Trả về mảng rỗng nếu không có ID, tránh lỗi SQL
+    }
     $query = "SELECT * FROM posts WHERE user_id = $user_id ORDER BY id DESC";
     $run = mysqli_query($db, $query);
     return mysqli_fetch_all($run, MYSQLI_ASSOC);
@@ -317,9 +321,15 @@ function getComments($post_id){
 
 function getFollowers($user_id){
     global $db;
+    // Kiểm tra nếu ID rỗng thì trả về mảng rỗng ngay, không chạy SQL
+    if(empty($user_id)){
+        return array();
+    }
     // Lấy tất cả dòng mà user_id là mình (tức là người ta đang follow mình)
     $query = "SELECT * FROM follow_list WHERE user_id = $user_id"; 
     $run = mysqli_query($db, $query);
+    
+    if(!$run) return array(); // Nếu chưa tạo bảng hoặc lỗi SQL thì trả về mảng rỗng
     return mysqli_fetch_all($run, MYSQLI_ASSOC);
 }
 
@@ -328,6 +338,13 @@ function getFollowing($user_id){
     global $db;
     $query = "SELECT * FROM follow_list WHERE follower_id = $user_id";
     $run = mysqli_query($db, $query);
+    
+    if (!$run) {
+        // Nếu query lỗi (do chưa có bảng, sai SQL...), trả về mảng rỗng để web không sập
+        return array(); 
+    }
+    // ----------------------------------
+
     return mysqli_fetch_all($run, MYSQLI_ASSOC);
 }
 

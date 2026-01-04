@@ -1,14 +1,212 @@
 <?php
 require_once '../../includes/db.php';
+require_once '../../includes/functions.php';
 require_once '../../includes/user.php';
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+session_start();
+
+if (!isset($_SESSION['userdata'])) {
+    echo json_encode(['status' => false, 'msg' => 'Chưa đăng nhập']);
+    exit;
 }
 
-if(!isset($_SESSION['userdata'])){
-    echo json_encode(['status'=>false, 'msg'=>'Chưa đăng nhập']);
-    die();
+$current_user_id = $_SESSION['userdata']['id'];
+
+
+// === 1. GỬI TIN NHẮN ===aaa
+if (isset($_GET['sendmessage'])) {
+    $to_user_id = $_POST['to_user_id'];
+    $msg = mysqli_real_escape_string($db, $_POST['msg']);
+
+    if (!empty($msg)) {
+        $query = "INSERT INTO messages (from_user_id, to_user_id, msg, read_status, created_at) 
+                  VALUES ($current_user_id, $to_user_id, '$msg', 0, NOW())";
+        if (mysqli_query($db, $query)) {
+            echo json_encode(['status' => true]);
+        } else {
+            echo json_encode(['status' => false]);
+        }
+    }
+    exit;
 }
+
+// === 2. LẤY TIN NHẮN & CẬP NHẬT TRẠNG THÁI ĐÃ XEM ===
+if (isset($_GET['getmessages'])) {
+    $chat_user_id = $_POST['to_user_id'];
+
+    // A. Khi mình mở tin nhắn của họ -> Đánh dấu tất cả tin họ gửi cho mình là ĐÃ ĐỌC (1)
+    $update_query = "UPDATE messages SET read_status = 1 
+                     WHERE from_user_id = $chat_user_id AND to_user_id = $current_user_id";
+    mysqli_query($db, $update_query);
+
+    // B. Lấy tin nhắn ra
+    $query = "SELECT * FROM messages 
+              WHERE (from_user_id = $current_user_id AND to_user_id = $chat_user_id) 
+              OR (from_user_id = $chat_user_id AND to_user_id = $current_user_id) 
+              ORDER BY id ASC";
+    
+    $run = mysqli_query($db, $query);
+    $output = "";
+
+    if (mysqli_num_rows($run) > 0) {
+        foreach ($run as $row) {
+            if ($row['from_user_id'] == $current_user_id) {
+                // --- Tin nhắn CỦA MÌNH (Outgoing) ---
+                $status_html = ($row['read_status'] == 1) 
+                    ? '<br><small class="text-white-50" style="font-size:10px;">Đã xem</small>' 
+                    : '<br><small class="text-white-50" style="font-size:10px;">Đã gửi</small>';
+
+                $output .= '<div class="bubble outgoing">' . $row['msg'] . $status_html . '</div>';
+            } else {
+                // --- Tin nhắn NGƯỜI KHÁC gửi đến (Incoming) ---
+                $output .= '<div class="bubble incoming">' . $row['msg'] . '</div>';
+            }
+        }
+    } else {
+        $output .= '<div class="text-center text-muted mt-5">Hãy bắt đầu cuộc trò chuyện!</div>';
+    }
+    
+    echo $output;
+    exit;
+}
+
+// === 3. ĐẾM TỔNG SỐ TIN NHẮN CHƯA ĐỌC (Dùng cho Navbar - Code cũ của bạn) ===
+if (isset($_GET['check_unread'])) {
+    $query = "SELECT COUNT(*) as unread FROM messages 
+              WHERE to_user_id = $current_user_id AND read_status = 0";
+    $result = mysqli_query($db, $query);
+    $data = mysqli_fetch_assoc($result);
+    
+    echo json_encode(['status' => true, 'count' => $data['unread']]);
+    exit;
+}
+
+// === 4. [MỚI] CHECK THÔNG BÁO TỪNG NGƯỜI (Dùng cho Sidebar chấm đỏ) ===
+if (isset($_GET['check_notifications'])) {
+    // Logic: Nhóm theo người gửi (from_user_id) và đếm số lượng tin chưa đọc
+    $query = "SELECT from_user_id, COUNT(*) as unread_count 
+              FROM messages 
+              WHERE to_user_id = $current_user_id AND read_status = 0 
+              GROUP BY from_user_id";
+              
+    $run = mysqli_query($db, $query);
+    $data = [];
+
+    if (mysqli_num_rows($run) > 0) {
+        while ($row = mysqli_fetch_assoc($run)) {
+            $data[] = [
+                'from_user_id' => $row['from_user_id'],
+                'unread_count' => $row['unread_count']
+            ];
+        }
+    }
+    
+    // Trả về JSON: ví dụ [{"from_user_id":1, "unread_count":5}, {"from_user_id":3, "unread_count":1}]
+    echo json_encode($data);
+    exit;
+}
+
+
+ //=== 5. [MỚI] XÓA CUỘC TRÒ CHUYỆN ===
+if (isset($_GET['delete_chat'])) {
+    $partner_id = $_POST['to_user_id'];
+    
+    // Xóa tất cả tin nhắn giữa User hiện tại và Partner (2 chiều)
+    $query = "DELETE FROM messages 
+              WHERE (from_user_id = $current_user_id AND to_user_id = $partner_id) 
+              OR (from_user_id = $partner_id AND to_user_id = $current_user_id)";
+              
+    if (mysqli_query($db, $query)) {
+        echo json_encode(['status' => true]);
+    } else {
+        echo json_encode(['status' => false]);
+    }
+    exit;
+}
+
+
+//=================================================================
+// UNFOLLO, FOLLOW, SEARCH 
+// --- XỬ LÝ FOLLOW ---
+if(isset($_GET['follow'])){
+    $user_id = $_POST['user_id']; // Người được follow
+    $follower_id = $_SESSION['userdata']['id']; // Tôi (người đang bấm nút)
+
+    // Kiểm tra xem đã follow chưa để tránh trùng lặp
+    $check = mysqli_query($db, "SELECT * FROM follow_list WHERE follower_id=$follower_id AND user_id=$user_id");
+    
+    if(mysqli_num_rows($check) == 0){
+        // Thêm vào bảng follow_list
+        $query = "INSERT INTO follow_list(follower_id, user_id) VALUES($follower_id, $user_id)";
+        
+        if(mysqli_query($db, $query)){
+            // (Tùy chọn) Gửi thông báo cho người được follow
+            // sendNotification($follower_id, $user_id, 0, 'đã bắt đầu theo dõi bạn.');
+            
+            echo json_encode(['status'=>true]);
+        } else {
+            echo json_encode(['status'=>false, 'msg' => 'Lỗi DB: '.mysqli_error($db)]);
+        }
+    } else {
+        // Đã follow rồi thì cứ báo thành công
+        echo json_encode(['status'=>true]);
+    }
+    exit; // Dừng script ngay
+}
+
+// --- XỬ LÝ UNFOLLOW ---
+if(isset($_GET['unfollow'])){
+    $user_id = $_POST['user_id'];
+    $follower_id = $_SESSION['userdata']['id'];
+
+    $query = "DELETE FROM follow_list WHERE follower_id=$follower_id AND user_id=$user_id";
+    
+    if(mysqli_query($db, $query)){
+        echo json_encode(['status'=>true]);
+    } else {
+        echo json_encode(['status'=>false, 'msg' => 'Lỗi DB: '.mysqli_error($db)]);
+    }
+    exit;
+}
+
+if(isset($_GET['search_mode'])){
+    $keyword = mysqli_real_escape_string($db, $_POST['keyword']);
+    
+
+    $query = "SELECT * FROM users WHERE username LIKE '%$keyword%' OR first_name LIKE '%$keyword%' OR last_name LIKE '%$keyword%' LIMIT 5";
+    $run = mysqli_query($db, $query);
+    $users = mysqli_fetch_all($run, MYSQLI_ASSOC);
+
+    $html = '';
+    
+    if(count($users) > 0){
+        foreach($users as $user){
+
+            $html .= '
+            <div class="d-flex align-items-center justify-content-between p-2 border-bottom">
+                <div class="d-flex align-items-center">
+                    <a href="?u='.$user['username'].'">
+                        <img src="assets/images/profile/'.$user['profile_pic'].'" class="rounded-circle border" style="width:40px; height:40px; object-fit:cover">
+                    </a>
+                    <div class="ms-2 text-start">
+                        <a href="?u='.$user['username'].'" class="text-decoration-none text-dark">
+                            <h6 class="m-0 fw-bold" style="font-size: 14px;">'.$user['first_name'].' '.$user['last_name'].'</h6>
+                        </a>
+                        <small class="text-muted">@'.$user['username'].'</small>
+                    </div>
+                </div>
+            </div>';
+        }
+        $html .= '<a href="index.php?search='.$keyword.'" class="d-block text-center p-2 text-decoration-none small">See all results for "'.$keyword.'"</a>';
+        
+        echo json_encode(['status'=>true, 'html'=>$html]);
+    } else {
+        echo json_encode(['status'=>false]);
+    }
+}
+
+// =============================================================
+// LIKE, COMMENT, FOLLOW (
+// =============================================================
 
 if(isset($_GET['like'])){
     $post_id = $_POST['post_id'];
@@ -168,84 +366,9 @@ if(isset($_GET['get_post_view'])){
         'is_own_post' => $is_own_post // QUAN TRỌNG: Biến này quyết định hiện menu Sửa hay Báo cáo
     ]);
 }
-if(isset($_POST['follow_user'])){
-    $user_id = $_POST['user_id'];               // Người được follow (Họ)
-    $follower_id = $_SESSION['userdata']['id']; // Người đi follow (Mình)
-    if($user_id == $follower_id){
-        echo json_encode(['status'=>false, 'msg'=>'Bạn không thể tự theo dõi chính mình']);
-        die();
-    }
-    if(!checkFollowStatus($user_id)){
-        
-        $query = "INSERT INTO follow_list(follower_id, user_id) VALUES($follower_id, $user_id)";
-        
-        if(mysqli_query($db, $query)){
-            
-
-            sendNotification($follower_id, $user_id, 0, 'đã bắt đầu theo dõi bạn.');
-
-            echo json_encode(['status'=>true, 'action'=>'followed']);
-        }else{
-            echo json_encode(['status'=>false, 'msg'=>'Lỗi hệ thống']);
-        }
-
-    }else{
-        echo json_encode(['status'=>true, 'msg'=>'Đã theo dõi người này rồi']);
-    }
-}
-if(isset($_POST['unfollow_user'])){
-    $user_id = $_POST['user_id'];
-    $follower_id = $_SESSION['userdata']['id'];
-    
- 
-    if(checkFollowStatus($user_id)){
-        $query = "DELETE FROM follow_list WHERE follower_id=$follower_id AND user_id=$user_id";
-        if(mysqli_query($db, $query)){
-            echo json_encode(['status'=>true]);
-        }else{
-            echo json_encode(['status'=>false]);
-        }
-    }else{
-        echo json_encode(['status'=>true]);
-    }
-}
 
 
-if(isset($_GET['search_mode'])){
-    $keyword = mysqli_real_escape_string($db, $_POST['keyword']);
-    
 
-    $query = "SELECT * FROM users WHERE username LIKE '%$keyword%' OR first_name LIKE '%$keyword%' OR last_name LIKE '%$keyword%' LIMIT 5";
-    $run = mysqli_query($db, $query);
-    $users = mysqli_fetch_all($run, MYSQLI_ASSOC);
-
-    $html = '';
-    
-    if(count($users) > 0){
-        foreach($users as $user){
-
-            $html .= '
-            <div class="d-flex align-items-center justify-content-between p-2 border-bottom">
-                <div class="d-flex align-items-center">
-                    <a href="?u='.$user['username'].'">
-                        <img src="assets/images/profile/'.$user['profile_pic'].'" class="rounded-circle border" style="width:40px; height:40px; object-fit:cover">
-                    </a>
-                    <div class="ms-2 text-start">
-                        <a href="?u='.$user['username'].'" class="text-decoration-none text-dark">
-                            <h6 class="m-0 fw-bold" style="font-size: 14px;">'.$user['first_name'].' '.$user['last_name'].'</h6>
-                        </a>
-                        <small class="text-muted">@'.$user['username'].'</small>
-                    </div>
-                </div>
-            </div>';
-        }
-        $html .= '<a href="index.php?search='.$keyword.'" class="d-block text-center p-2 text-decoration-none small">See all results for "'.$keyword.'"</a>';
-        
-        echo json_encode(['status'=>true, 'html'=>$html]);
-    } else {
-        echo json_encode(['status'=>false]);
-    }
-}
 
 if(isset($_GET['delete_post'])){
     if(!isset($_SESSION['userdata'])){
@@ -291,3 +414,4 @@ if(isset($_GET['read_notification'])){
     $user_id = $_SESSION['userdata']['id'];
     mysqli_query($db, "UPDATE notifications SET read_status = 1 WHERE to_user_id = $user_id");
 }
+
